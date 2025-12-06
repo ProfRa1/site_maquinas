@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Mensal de Rendimento (Barras)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #3f51b5;
+            --secondary-color: #607d8b;
+            --success-color: #4caf50;
+            --danger-color: #f44336;
+            --warning-color: #ff9800;
+            --background-color: #eceff1;
+            --card-background: #ffffff;
+            --text-color: #333;
+            --border-radius: 10px;
+            --shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--background-color);
+            color: var(--text-color);
+            line-height: 1.6;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: grid;
+            gap: 25px;
+        }
+
+        .header {
+            text-align: center;
+            padding: 10px 0;
+        }
+
+        .header h1 {
+            color: var(--primary-color);
+            font-size: 2em;
+            margin-bottom: 5px;
+        }
+
+        .card {
+            background: var(--card-background);
+            padding: 25px;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+        }
+
+        .card h2 {
+            color: var(--primary-color);
+            font-size: 1.4em;
+            margin-bottom: 15px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 10px;
+        }
+
+        @media (min-width: 900px) {
+            .container {
+                grid-template-columns: 1fr 2.5fr;
+                grid-template-areas:
+                    "header header"
+                    "config chart"
+                    "entry chart";
+            }
+            .header { grid-area: header; }
+            .machine-config { grid-area: config; }
+            .data-entry {
+                grid-area: entry;
+                height: fit-content;
+            }
+            .chart-container {
+                grid-area: chart;
+            }
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 400px;
+            width: 100%;
+        }
+
+        .input-group { margin-bottom: 15px; }
+        .input-group label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: var(--secondary-color);
+        }
+        .input-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            transition: border-color 0.3s;
+        }
+        .input-group input:focus { border-color: var(--primary-color); outline: none; }
+        
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            font-size: 1em;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: background-color 0.3s;
+        }
+        .btn-primary { background-color: var(--primary-color); color: white; }
+        .btn-primary:hover { background-color: #303f9f; }
+        .btn-primary:disabled { background-color: #ccc; cursor: not-allowed; }
+        .btn-success { background-color: var(--success-color); color: white; }
+        .btn-success:hover { background-color: #45a049; }
+        .btn-warning { background-color: var(--warning-color); color: white; }
+        .btn-warning:hover { background-color: #e68900; }
+        .btn-danger { background-color: var(--danger-color); color: white; }
+        .btn-danger:hover { background-color: #d32f2f; }
+
+        .machine-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            background: #f5f5f5;
+            border-radius: 6px;
+            margin-bottom: 10px;
+        }
+
+        .machine-item span {
+            font-weight: 500;
+        }
+
+        .machine-item button {
+            padding: 5px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            background: var(--danger-color);
+            color: white;
+            font-size: 0.9em;
+        }
+
+        .machine-item button:hover {
+            background: #d32f2f;
+        }
+
+        .machines-list {
+            max-height: 200px;
+            overflow-y: auto;
+            margin-bottom: 15px;
+        }
+
+        #dynamicMachineInputs .input-group {
+            margin-bottom: 10px;
+        }
+
+        .empty-chart {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 400px;
+            color: #999;
+            font-style: italic;
+            text-align: center;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .info-box {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 15px;
+            border-left: 4px solid var(--primary-color);
+        }
+
+        .info-box p {
+            margin: 5px 0;
+            font-size: 0.95em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>📊 Dashboard Rendimento Mensal</h1>
+            <p>Configure suas máquinas, defina metas e acompanhe o rendimento realizado.</p>
+        </header>
+
+        <section class="card machine-config">
+            <h2>⚙️ Configurar Máquinas</h2>
+            <form id="machineConfigForm">
+                <div class="input-group">
+                    <label for="machineName">Nome da Máquina:</label>
+                    <input type="text" id="machineName" placeholder="Ex: Máquina A" required>
+                </div>
+                <div class="input-group">
+                    <label for="machineGoal">Meta Mensal (m):</label>
+                    <input type="number" id="machineGoal" placeholder="Ex: 45000" required min="0" step="0.01">
+                </div>
+                <button type="submit" class="btn btn-success">➕ Adicionar Máquina</button>
+            </form>
+
+            <div style="margin-top: 20px;">
+                <h3 style="font-size: 1.1em; margin-bottom: 10px; color: var(--secondary-color);">Máquinas Cadastradas:</h3>
+                <div class="machines-list" id="machinesList">
+                    <p style="color: #999; font-style: italic;">Nenhuma máquina cadastrada ainda.</p>
+                </div>
+            </div>
+
+            <button type="button" class="btn btn-warning" id="editGoals">✏️ Editar Metas</button>
+        </section>
+
+        <section class="card data-entry">
+            <h2>📝 Adicionar Leitura Diária</h2>
+            <form id="rendimentoForm">
+                <div class="input-group">
+                    <label for="leituraDate">Data da Leitura:</label>
+                    <input type="date" id="leituraDate" name="leituraDate" required>
+                </div>
+
+                <div id="dynamicMachineInputs">
+                    <p style="color: #999; font-style: italic;">Adicione máquinas para registrar leituras.</p>
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="submitReadingBtn" disabled>Adicionar Leitura</button>
+            </form>
+            
+            <div class="info-box" id="infoBox" style="display: none;">
+                <p><strong>📊 Dados Salvos:</strong></p>
+                <p id="infoMaquinas">Máquinas: 0</p>
+                <p id="infoLeituras">Leituras: 0</p>
+            </div>
+            
+            <button type="button" class="btn btn-danger" id="resetData">🗑️ Limpar Todos os Dados</button>
+        </section>
+
+        <section class="card chart-container">
+            <h2>📊 Meta vs. Realizado por Máquina</h2>
+            <div class="chart-wrapper" id="chartWrapper">
+                <div class="empty-chart">
+                    <span>Adicione máquinas e leituras para visualizar o gráfico</span>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        // Estado da aplicação (SEM localStorage aqui)
+        let maquinas = [];
+        let dadosRendimento = [];
+        let rendimentoChart = null;
+
+        // Cores para as barras
+        const COLORS = {
+            meta: 'rgba(255, 159, 64, 0.9)',
+            realizado: 'rgba(75, 192, 192, 0.9)'
+        };
+
+        /**
+         * Salva dados no storage
+         */
+        function salvarDados() {
+            try {
+                localStorage.setItem('maquinas', JSON.stringify(maquinas));
+                localStorage.setItem('dadosRendimento', JSON.stringify(dadosRendimento));
+                console.log('Dados salvos:', { maquinas, dadosRendimento });
+            } catch (e) {
+                console.error('Erro ao salvar:', e);
+            }
+        }
+
+        /**
+         * Carrega dados do storage
+         */
+        function carregarDados() {
+            try {
+                const maq = localStorage.getItem('maquinas');
+                const dados = localStorage.getItem('dadosRendimento');
+                
+                if (maq) maquinas = JSON.parse(maq);
+                if (dados) dadosRendimento = JSON.parse(dados);
+                
+                console.log('Dados carregados:', { maquinas, dadosRendimento });
+            } catch (e) {
+                console.error('Erro ao carregar:', e);
+                maquinas = [];
+                dadosRendimento = [];
+            }
+        }
+
+        /**
+         * Atualiza info box
+         */
+        function atualizarInfoBox() {
+            const infoBox = document.getElementById('infoBox');
+            if (maquinas.length > 0) {
+                infoBox.style.display = 'block';
+                document.getElementById('infoMaquinas').textContent = `Máquinas: ${maquinas.length}`;
+                document.getElementById('infoLeituras').textContent = `Leituras: ${dadosRendimento.length}`;
+            } else {
+                infoBox.style.display = 'none';
+            }
+        }
+
+        /**
+         * Renderiza a lista de máquinas
+         */
+        function renderizarListaMaquinas() {
+            const listContainer = document.getElementById('machinesList');
+            
+            if (maquinas.length === 0) {
+                listContainer.innerHTML = '<p style="color: #999; font-style: italic;">Nenhuma máquina cadastrada ainda.</p>';
+                document.getElementById('submitReadingBtn').disabled = true;
+                return;
+            }
+
+            document.getElementById('submitReadingBtn').disabled = false;
+
+            listContainer.innerHTML = maquinas.map((maq, index) => `
+                <div class="machine-item">
+                    <span><strong>${maq.nome}</strong> - Meta: ${maq.meta.toLocaleString('pt-BR')} m</span>
+                    <button onclick="removerMaquina(${index})">Remover</button>
+                </div>
+            `).join('');
+        }
+
+        /**
+         * Renderiza inputs de leitura
+         */
+        function renderizarInputsMaquinas() {
+            const inputsContainer = document.getElementById('dynamicMachineInputs');
+            
+            if (maquinas.length === 0) {
+                inputsContainer.innerHTML = '<p style="color: #999; font-style: italic;">Adicione máquinas para registrar leituras.</p>';
+                return;
+            }
+
+            inputsContainer.innerHTML = maquinas.map((maq, index) => `
+                <div class="input-group">
+                    <label for="maquina_${index}">${maq.nome} (m):</label>
+                    <input type="number" id="maquina_${index}" name="maquina_${index}" required min="0" step="0.01" placeholder="Ex: 1500">
+                </div>
+            `).join('');
+        }
+
+        /**
+         * Adiciona máquina
+         */
+        function adicionarMaquina(e) {
+            e.preventDefault();
+            
+            const nome = document.getElementById('machineName').value.trim();
+            const metaValue = document.getElementById('machineGoal').value;
+            
+            if (!nome || !metaValue) {
+                alert('Por favor, preencha todos os campos!');
+                return;
+            }
+            
+            const meta = parseFloat(metaValue);
+
+            if (isNaN(meta) || meta <= 0) {
+                alert('Por favor, insira uma meta válida maior que zero!');
+                return;
+            }
+
+            if (maquinas.some(m => m.nome.toLowerCase() === nome.toLowerCase())) {
+                alert('Já existe uma máquina com esse nome!');
+                return;
+            }
+
+            maquinas.push({ nome, meta });
+            salvarDados();
+
+            renderizarListaMaquinas();
+            renderizarInputsMaquinas();
+            atualizarInfoBox();
+            atualizarGrafico();
+
+            document.getElementById('machineConfigForm').reset();
+            alert('Máquina adicionada com sucesso!');
+        }
+
+        /**
+         * Remove máquina
+         */
+        window.removerMaquina = function(index) {
+            if (confirm(`Deseja remover a máquina "${maquinas[index].nome}"?`)) {
+                maquinas.splice(index, 1);
+                salvarDados();
+
+                renderizarListaMaquinas();
+                renderizarInputsMaquinas();
+                atualizarInfoBox();
+                atualizarGrafico();
+            }
+        };
+
+        /**
+         * Edita metas
+         */
+        function editarMetas() {
+            if (maquinas.length === 0) {
+                alert('Nenhuma máquina cadastrada para editar.');
+                return;
+            }
+
+            maquinas.forEach((maq, i) => {
+                const novaMeta = prompt(`Meta atual de "${maq.nome}": ${maq.meta.toLocaleString('pt-BR')} m\n\nNova meta (m):`, maq.meta);
+                
+                if (novaMeta !== null && novaMeta !== '') {
+                    const meta = parseFloat(novaMeta);
+                    if (!isNaN(meta) && meta > 0) {
+                        maquinas[i].meta = meta;
+                    }
+                }
+            });
+
+            salvarDados();
+            renderizarListaMaquinas();
+            atualizarGrafico();
+        }
+
+        /**
+         * Adiciona leitura
+         */
+        function adicionarLeitura(e) {
+            e.preventDefault();
+
+            const inputDate = document.getElementById('leituraDate').value;
+            if (!inputDate) {
+                alert('Por favor, selecione a data da leitura.');
+                return;
+            }
+
+            const [year, month, day] = inputDate.split('-');
+            const formattedLabel = `${day}/${month}`;
+
+            const leitura = {
+                label: formattedLabel,
+                data: {}
+            };
+
+            let todosPreenchidos = true;
+            let temErro = false;
+            
+            maquinas.forEach((maq, index) => {
+                const input = document.getElementById(`maquina_${index}`);
+                console.log(`Lendo input maquina_${index}:`, input ? input.value : 'não encontrado');
+                
+                if (!input || input.value === '') {
+                    todosPreenchidos = false;
+                    console.log(`Campo vazio para ${maq.nome}`);
+                    return;
+                }
+                
+                const valor = parseFloat(input.value);
+                if (isNaN(valor) || valor < 0) {
+                    todosPreenchidos = false;
+                    temErro = true;
+                    console.log(`Valor inválido para ${maq.nome}:`, input.value);
+                    return;
+                }
+                
+                leitura.data[maq.nome] = valor;
+                console.log(`Valor adicionado para ${maq.nome}:`, valor);
+            });
+
+            console.log('Leitura completa:', leitura);
+
+            if (!todosPreenchidos) {
+                alert('Por favor, preencha todos os campos com valores válidos!');
+                return;
+            }
+
+            // Verifica se já existe leitura para esta data
+            const existingIndex = dadosRendimento.findIndex(d => d.label === formattedLabel);
+            if (existingIndex > -1) {
+                dadosRendimento[existingIndex] = leitura;
+                console.log('Leitura atualizada na posição:', existingIndex);
+            } else {
+                dadosRendimento.push(leitura);
+                console.log('Nova leitura adicionada');
+            }
+
+            // Ordena por data
+            dadosRendimento.sort((a, b) => {
+                const [dayA, monthA] = a.label.split('/').map(Number);
+                const [dayB, monthB] = b.label.split('/').map(Number);
+                if (monthA !== monthB) return monthA - monthB;
+                return dayA - dayB;
+            });
+
+            console.log('Todas as leituras após salvar:', dadosRendimento);
+
+            salvarDados();
+            atualizarInfoBox();
+            atualizarGrafico();
+
+            document.getElementById('rendimentoForm').reset();
+            document.getElementById('leituraDate').value = new Date().toISOString().split('T')[0];
+            alert('Leitura adicionada com sucesso!');
+        }
+
+        /**
+         * Atualiza gráfico
+         */
+        function atualizarGrafico() {
+            console.log('Atualizando gráfico...', { maquinas, dadosRendimento });
+            
+            const wrapper = document.getElementById('chartWrapper');
+
+            if (maquinas.length === 0) {
+                if (rendimentoChart) {
+                    rendimentoChart.destroy();
+                    rendimentoChart = null;
+                }
+                wrapper.innerHTML = '<div class="empty-chart"><span>Adicione máquinas para visualizar o gráfico</span></div>';
+                return;
+            }
+
+            // Calcula acumulado
+            const realizadoPorMaquina = {};
+            maquinas.forEach(maq => {
+                realizadoPorMaquina[maq.nome] = 0;
+            });
+
+            dadosRendimento.forEach(leitura => {
+                if (leitura && leitura.data) {
+                    Object.keys(leitura.data).forEach(nomeMaq => {
+                        if (realizadoPorMaquina.hasOwnProperty(nomeMaq)) {
+                            realizadoPorMaquina[nomeMaq] += leitura.data[nomeMaq];
+                        }
+                    });
+                }
+            });
+
+            console.log('Realizado por máquina:', realizadoPorMaquina);
+
+            const labels = maquinas.map(m => m.nome);
+            const metaData = maquinas.map(m => m.meta);
+            const realizadoData = maquinas.map(m => realizadoPorMaquina[m.nome] || 0);
+
+            // Garante que o canvas existe
+            if (!wrapper.querySelector('canvas')) {
+                wrapper.innerHTML = '<canvas id="rendimentoChart"></canvas>';
+            }
+
+            const chartData = {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Meta Mensal',
+                        data: metaData,
+                        backgroundColor: COLORS.meta,
+                        borderColor: 'rgba(255, 159, 64, 1)',
+                        borderWidth: 2
+                    },
+                    {
+                        label: 'Realizado',
+                        data: realizadoData,
+                        backgroundColor: COLORS.realizado,
+                        borderColor: 'rgba(75, 192, 192, 1)',
+                        borderWidth: 2
+                    }
+                ]
+            };
+
+            const config = {
+                type: 'bar',
+                data: chartData,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { 
+                            position: 'top',
+                            labels: { font: { size: 14 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) label += ': ';
+                                    label += context.parsed.y.toLocaleString('pt-BR') + ' m';
+                                    
+                                    if (context.datasetIndex === 1) {
+                                        const meta = metaData[context.dataIndex];
+                                        const percentual = ((context.parsed.y / meta) * 100).toFixed(1);
+                                        label += ` (${percentual}% da meta)`;
+                                    }
+                                    
+                                    return label;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { 
+                                display: true, 
+                                text: 'Máquinas', 
+                                font: { size: 14 } 
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            title: { 
+                                display: true, 
+                                text: 'Rendimento (m)', 
+                                font: { size: 14 } 
+                            },
+                            ticks: {
+                                callback: function(value) {
+                                    return value.toLocaleString('pt-BR');
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            if (rendimentoChart) {
+                rendimentoChart.destroy();
+            }
+
+            const ctx = document.getElementById('rendimentoChart').getContext('2d');
+            rendimentoChart = new Chart(ctx, config);
+            console.log('Gráfico criado com sucesso!');
+        }
+
+        /**
+         * Limpa dados
+         */
+        function limparDados() {
+            if (confirm('Tem certeza que deseja apagar TODOS os dados?')) {
+                localStorage.removeItem('maquinas');
+                localStorage.removeItem('dadosRendimento');
+                maquinas = [];
+                dadosRendimento = [];
+                
+                renderizarListaMaquinas();
+                renderizarInputsMaquinas();
+                atualizarInfoBox();
+                atualizarGrafico();
+                
+                alert('Todos os dados foram limpos!');
+            }
+        }
+
+        /**
+         * Inicialização
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            carregarDados();
+            
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('leituraDate').value = today;
+            
+            document.getElementById('machineConfigForm').addEventListener('submit', adicionarMaquina);
+            document.getElementById('rendimentoForm').addEventListener('submit', adicionarLeitura);
+            document.getElementById('editGoals').addEventListener('click', editarMetas);
+            document.getElementById('resetData').addEventListener('click', limparDados);
+            
+            renderizarListaMaquinas();
+            renderizarInputsMaquinas();
+            atualizarInfoBox();
+            atualizarGrafico();
+        });
+    </script>
+</body>
+</html>
